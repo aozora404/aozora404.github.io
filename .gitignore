@@ -1,0 +1,6 @@
+# dropq's job inbox (queue, logs, results)
+_jobs/
+
+# build output
+_site/
+__pycache__/
