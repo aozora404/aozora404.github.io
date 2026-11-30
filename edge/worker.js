@@ -9,7 +9,7 @@
 //
 // Config: HOME_URL (wrangler.jsonc vars) and SITE_KEY (secret: `just key`).
 
-import { DEFAULT_LANG, LANGS, parse, pathFor, resolve } from "../public/assets/routes.js";
+import { BOTH_NAMES, DEFAULT_LANG, LANGS, parse, pathFor, resolve } from "../public/assets/routes.js";
 
 const FEED_TTL_MS = 30_000;      // reuse a fetched feed this long within one worker instance
 const HOME_TIMEOUT_MS = 3_000;   // after this, home counts as down
@@ -64,7 +64,7 @@ async function page(request, env, route, origin) {
     feed = await getFeed(env);
   } catch {
     // Home is down: the app shows the maintenance screen and retries on its own.
-    const info = { found: false, title: "aozora404", description: "Under maintenance / メンテナンス中", image: null };
+    const info = { found: false, title: BOTH_NAMES, description: "Under maintenance / メンテナンス中", image: null };
     return rewrite(shell, route?.lang || DEFAULT_LANG, info.title, headTags(origin, route || { lang: DEFAULT_LANG }, info), null,
       503, { "Retry-After": "300", "Cache-Control": "no-store" });
   }

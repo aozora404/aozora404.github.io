@@ -28,7 +28,7 @@ from content import ID, MEDIA_TYPES, SITE_MEDIA_ID, Collector  # noqa: E402
 
 SITE_DIR = Path(__file__).resolve().parent.parent
 LANGUAGES = ["en", "ja"]
-NAME = "aozora404"
+NAME = {"en": "Amemiya Works", "ja": "雨宮製作所"}   # the site's name in each language
 
 
 def make_handler(collector: Collector, key: bytes | None):

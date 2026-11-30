@@ -1,4 +1,4 @@
-# site (aozora404's website)
+# site (雨宮製作所 · Amemiya Works)
 
 Shelves project: `site` (resume it first). README.md explains the pieces and how content is published.
 

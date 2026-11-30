@@ -76,9 +76,18 @@ export function pathFor(lang, kind, id = null) {
   return id === "index" ? base : `${base}${id}/`;
 }
 
+/** The site's name in a language (the feed gives one per language, or one for all). */
+export function siteName(feed, lang) {
+  const n = feed.site.name;
+  return typeof n === "string" ? n : n[lang] ?? Object.values(n)[0];
+}
+
+/** Both names, for places that serve every language at once (maintenance, the bare shell). */
+export const BOTH_NAMES = "雨宮製作所 · Amemiya Works";
+
 /** What a route shows, given the feed: {found, title, description, image}. */
 export function resolve(feed, route) {
-  const name = feed.site.name;
+  const name = siteName(feed, route.lang);
   const s = STRINGS[route.lang];
   const home = feed.pages.index?.[route.lang];
   const fallback = { found: false, title: `404 — ${name}`, description: home?.description || name, image: null };

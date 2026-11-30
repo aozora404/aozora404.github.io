@@ -2,7 +2,7 @@
 // The edge worker embeds the feed in the page (#boot); without it (home was down, or a
 // stale tab) the app fetches /api/site.json and shows the maintenance screen until home answers.
 
-import { LANGS, STRINGS, navItems, parse, pathFor, resolve } from "./routes.js";
+import { BOTH_NAMES, LANGS, STRINGS, navItems, parse, pathFor, resolve, siteName } from "./routes.js";
 
 const RETRY_MS = 30_000;          // maintenance: try home again this often
 const REFRESH_MS = 5 * 60_000;    // refresh the feed in the background after this long
@@ -44,7 +44,7 @@ function header(lang, route) {
     const href = route && route.kind !== "missing" ? pathFor(l, route.kind, route.id) : pathFor(l, "page", "index");
     return `<a href="${href}" hreflang="${l}" lang="${l}">${esc(STRINGS[l].language)}</a>`;
   }).join(" ");
-  const name = feed?.site.name ?? "aozora404";
+  const name = feed ? siteName(feed, lang) : BOTH_NAMES;
   return `<header class="site-header">
     <a class="site-name" href="${pathFor(lang, "page", "index")}">${logo()}<span>${esc(name)}</span></a>
     <nav>${nav}</nav>
@@ -52,8 +52,8 @@ function header(lang, route) {
   </header>`;
 }
 
-function footer() {
-  const name = feed?.site.name ?? "aozora404";
+function footer(lang) {
+  const name = feed ? siteName(feed, lang) : BOTH_NAMES;
   return `<footer class="site-footer"><p>© ${new Date().getFullYear()} ${esc(name)}</p></footer>`;
 }
 
@@ -139,8 +139,8 @@ function setMeta(lang, title, description) {
 function render() {
   const lang = currentLang();
   if (!feed) {
-    setMeta(lang, "aozora404", STRINGS[lang].maintenanceTitle);
-    app.innerHTML = header(lang, null) + `<main>${views.maintenance(lang)}</main>` + footer();
+    setMeta(lang, BOTH_NAMES, STRINGS[lang].maintenanceTitle);
+    app.innerHTML = header(lang, null) + `<main>${views.maintenance(lang)}</main>` + footer(lang);
     return;
   }
   let route = parse(location.pathname);
@@ -155,10 +155,10 @@ function render() {
     setMeta(route.lang, info.title, info.description);
   } else {
     body = views.notFound(lang);
-    setMeta(lang, `404 — ${feed.site.name}`, STRINGS[lang].notFound);
+    setMeta(lang, `404 — ${siteName(feed, lang)}`, STRINGS[lang].notFound);
     route = route ? { ...route, kind: "missing" } : null;
   }
-  app.innerHTML = header(route?.lang ?? lang, route) + `<main>${body}</main>` + footer();
+  app.innerHTML = header(route?.lang ?? lang, route) + `<main>${body}</main>` + footer(route?.lang ?? lang);
 }
 
 async function tryHome() {

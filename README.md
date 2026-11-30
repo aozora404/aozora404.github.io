@@ -1,4 +1,7 @@
-# site — aozora404's website
+# site — 雨宮製作所 · Amemiya Works
+
+The site's name is per language: 雨宮製作所 (ja), Amemiya Works (en); `NAME` in feed/server.py.
+aozora404 stays as the GitHub handle and in the workers.dev address.
 
 A single-page site served by Cloudflare that fills itself from what home publishes.
 When home is down, visitors see a maintenance screen that recovers on its own.

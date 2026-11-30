@@ -61,7 +61,7 @@ class Feed:
 
 
 class Collector:
-    def __init__(self, site_dir: Path, projects_dir: Path, languages: list[str], name: str):
+    def __init__(self, site_dir: Path, projects_dir: Path, languages: list[str], name: str | dict[str, str]):
         self.site_dir, self.projects_dir = site_dir, projects_dir
         self.languages, self.name = languages, name
         self._sig: tuple | None = None
