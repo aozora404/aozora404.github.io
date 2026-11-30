@@ -59,6 +59,8 @@ composition on every page: same size and place, scrolls with the page). Light an
   didn't make (someone else has the token: revoke it, make a new one, `just key`), then redeploys
   from this folder so tampering lasts a day at most. The token has no expiry on purpose: an expired
   token would stop that repair. A rollback you do in the dashboard yourself will also alarm.
+  It guards the tabletop's `play` Worker the same way (`--worker play`; lan-tabletop's
+  `just play-deploy` / `just play-secret` go through it), with its own record of deployments.
 - Addresses: English at `/`, Japanese at `/ja/`; `/projects/`, `/projects/<id>/`, `/<page>/`.
   Unknown addresses get a real 404; home down gives 503 + `Retry-After` (search engines wait).
 
