@@ -103,25 +103,48 @@ async function proxy(env, path, cacheSeconds) {
   }
 }
 
+// Every response carries these: only the site's own scripts, styles, fonts and images; no framing,
+// no MIME sniffing. HSTS on the real address only (not on local dev).
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+  "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": CSP,
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+};
+
 export default {
   async fetch(request, env) {
+    const res = await handle(request, env);
+    const out = new Response(res.body, res);   // copy: redirect/asset headers are immutable
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
     const url = new URL(request.url);
-    const path = url.pathname;
-    if (env.CANONICAL_HOST && url.hostname === "www." + env.CANONICAL_HOST) {
-      return Response.redirect(`https://${env.CANONICAL_HOST}${path}${url.search}`, 301);
+    if (env.CANONICAL_HOST && url.protocol === "https:" && url.hostname === env.CANONICAL_HOST) {
+      out.headers.set("Strict-Transport-Security", "max-age=15552000");
     }
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
-    }
-    if (path === "/api/site.json") return proxy(env, "/v1/site.json", 30);
-    if (path.startsWith("/media/")) return proxy(env, "/v1" + path, 3600);
-    if (path === "/robots.txt") {
-      return new Response(`User-agent: *\nAllow: /\n`, { headers: { "Content-Type": "text/plain" } });
-    }
-    if (/\.[a-z0-9]{1,5}$/i.test(path)) return new Response("Not found", { status: 404 });  // stray files: /favicon.ico, /wp-login.php ...
-
-    const route = parse(path);
-    if (route?.redirect) return Response.redirect(new URL(route.redirect + url.search, url.origin), 301);
-    return page(request, env, route, url.origin);
+    return out;
   },
 };
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (env.CANONICAL_HOST && url.hostname === "www." + env.CANONICAL_HOST) {
+    return Response.redirect(`https://${env.CANONICAL_HOST}${path}${url.search}`, 301);
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  if (path === "/api/site.json") return proxy(env, "/v1/site.json", 30);
+  if (path.startsWith("/media/")) return proxy(env, "/v1" + path, 3600);
+  if (path === "/robots.txt") {
+    return new Response(`User-agent: *\nAllow: /\n`, { headers: { "Content-Type": "text/plain" } });
+  }
+  if (/\.[a-z0-9]{1,5}$/i.test(path)) return new Response("Not found", { status: 404 });  // stray files: /favicon.ico, /wp-login.php ...
+
+  const route = parse(path);
+  if (route?.redirect) return Response.redirect(new URL(route.redirect + url.search, url.origin), 301);
+  return page(request, env, route, url.origin);
+}
