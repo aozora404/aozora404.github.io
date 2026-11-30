@@ -50,6 +50,11 @@ the home page, retreating into the corner on reading pages). Light and dark. The
   `site-feed` in platform-home/services.toml.
 - `public/assets/routes.js`: addresses, titles and UI strings, shared by app and worker.
 - `edge/worker.js`: the Cloudflare Worker. `HOME_URL` in wrangler.jsonc; `SITE_KEY` is a secret.
+- `tools/guard.py`: deploys are recorded as home's (`just deploy`, `just key`). Service `site-guard`
+  (daily 05:17) raises an urgent alarm through Shelves/Aide if Cloudflare shows a deployment home
+  didn't make (someone else has the token: revoke it, make a new one, `just key`), then redeploys
+  from this folder so tampering lasts a day at most. The token has no expiry on purpose: an expired
+  token would stop that repair. A rollback you do in the dashboard yourself will also alarm.
 - Addresses: English at `/`, Japanese at `/ja/`; `/projects/`, `/projects/<id>/`, `/<page>/`.
   Unknown addresses get a real 404; home down gives 503 + `Retry-After` (search engines wait).
 

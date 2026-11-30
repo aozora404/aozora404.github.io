@@ -2,6 +2,7 @@
 project := file_name(justfile_directory())
 cf_env := env_var('HOME') / ".config/site-feed/cloudflare.env"
 key_file := env_var('HOME') / ".config/site-feed/key"
+state := env_var('HOME') / ".config/site-feed/deployments.json"
 
 # list the recipes
 default:
@@ -11,9 +12,10 @@ default:
 check:
     python3 feed/server.py --check
 
-# tests: feed service + shared routes
+# tests: feed service, shared routes, deploy guard
 test:
     python3 -m unittest discover -s feed
+    python3 -m unittest discover -s tools
     node --test edge/routes.test.js
 
 # run the feed in the foreground (the site-feed service normally does this)
@@ -28,22 +30,27 @@ deps:
 dev: deps
     npx wrangler dev --var HOME_URL:http://127.0.0.1:8794 --ip 127.0.0.1
 
-# publish the worker and the app to Cloudflare
+# publish the worker and the app to Cloudflare (recorded as home's, see tools/guard.py)
 deploy: deps
     #!/usr/bin/env bash
     set -euo pipefail
     [[ -f "{{cf_env}}" ]] || { echo "missing {{cf_env}} (CLOUDFLARE_API_TOKEN=..., see README)" >&2; exit 1; }
-    set -a; . "{{cf_env}}"; set +a
-    npx wrangler deploy
+    if [[ -f "{{state}}" ]]; then
+      python3 tools/guard.py deploy
+    else
+      # first deploy: run wrangler in the open (it may ask for a workers.dev subdomain), then start the record
+      set -a; . "{{cf_env}}"; set +a
+      npx wrangler deploy
+      python3 tools/guard.py baseline
+    fi
 
 # make the shared key (home <-> Cloudflare) and store it on both sides; run again to rotate
 key: deps
     #!/usr/bin/env bash
     set -euo pipefail
-    set -a; . "{{cf_env}}"; set +a
     mkdir -p "$(dirname "{{key_file}}")"
     ( umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(32))" > "{{key_file}}" )
-    npx wrangler secret put SITE_KEY < "{{key_file}}"
+    python3 tools/guard.py secret < "{{key_file}}"
     echo "Key stored in {{key_file}} and in the worker. Restart site-feed to load it."
 
 # fetch Source Serif 4 into public/assets/fonts (pinned release, subset when fontTools is installed)
