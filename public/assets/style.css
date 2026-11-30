@@ -64,13 +64,12 @@ h2 { font-size: 1.3rem; margin: 2.75rem 0 0.75rem; }
 main { position: relative; z-index: 1; flex: 1; width: 100%; max-width: calc(var(--measure) + 3rem); margin: 0 auto; padding: 2rem 1.5rem 5rem; }
 .site-footer { position: relative; z-index: 1; color: var(--muted); font-size: 0.85rem; text-align: center; padding: 2rem 1.5rem; }
 
-/* ---- background shapes (the logo's pieces, very light, cut off at the right edge like the card) */
-.backdrop { position: fixed; inset: auto -22vw -10vh auto; width: min(95vw, 1100px); color: var(--shape); z-index: 0; pointer-events: none; }
+/* ---- background shapes (the logo's pieces, very light, cut off at the right edge like the card).
+   One fixed composition on every page: same size and place, scrolls with the page, never animates. */
+body { position: relative; }
+.backdrop { position: absolute; top: 15rem; right: -15rem; width: 48rem; color: var(--shape); z-index: 0; pointer-events: none; }
 .backdrop svg { width: 100%; height: auto; display: block; }
-@media (max-width: 36rem) { .backdrop { width: 140vw; right: -55vw; bottom: -6vh; } }
-/* reading pages: the shapes retreat into the corner */
-body:not([data-view="home"]) .backdrop { width: min(55vw, 600px); right: -20vw; bottom: -12vh; }
-@media (max-width: 36rem) { body:not([data-view="home"]) .backdrop { width: 90vw; right: -45vw; bottom: -8vh; } }
+@media (max-width: 36rem) { .backdrop { top: 22rem; right: -12rem; width: 30rem; } }
 
 /* ---- home: the card */
 .card { padding: 2.5rem 0 1rem; }

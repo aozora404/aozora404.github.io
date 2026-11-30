@@ -141,7 +141,6 @@ function render() {
   if (!feed) {
     setMeta(lang, "aozora404", STRINGS[lang].maintenanceTitle);
     app.innerHTML = header(lang, null) + `<main>${views.maintenance(lang)}</main>` + footer();
-    document.body.dataset.view = "page";   // shapes in the corner, away from the message
     return;
   }
   let route = parse(location.pathname);
@@ -160,7 +159,6 @@ function render() {
     route = route ? { ...route, kind: "missing" } : null;
   }
   app.innerHTML = header(route?.lang ?? lang, route) + `<main>${body}</main>` + footer();
-  document.body.dataset.view = route?.kind === "page" && route.id === "index" && info?.found ? "home" : "page";
 }
 
 async function tryHome() {

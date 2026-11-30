@@ -39,8 +39,8 @@ Tailscale Funnel :10000 ──► site-feed on home (feed/server.py, 127.0.0.1:8
 
 ## Look
 Paper, ink and Source Serif 4, after the business card: small-caps affiliation, the name in
-capitals with its reading, the logo's pieces as pale shapes cut off at the right edge (large on
-the home page, retreating into the corner on reading pages). Light and dark. The home page's
+capitals with its reading, the logo's pieces as pale shapes cut off at the right edge (one static
+composition on every page: same size and place, scrolls with the page). Light and dark. The home page's
 `affiliation` (lines split by ` | `, first = institution) and `kana` come from
 `content/pages/index.<lang>.md`. Logo: constructed exactly by `tools/logo.py` (square sides 1 and √2, hexagon edges 1 and √2, gaps 1/8); the path is in `public/assets/logo.svg`, `favicon.svg`, app.js, shell.html and tools/og.html.
 
