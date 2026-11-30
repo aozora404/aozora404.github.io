@@ -51,7 +51,10 @@ key: deps
     mkdir -p "$(dirname "{{key_file}}")"
     ( umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(32))" > "{{key_file}}" )
     python3 tools/guard.py secret < "{{key_file}}"
-    echo "Key stored in {{key_file}} and in the worker. Restart site-feed to load it."
+    echo "Key stored in {{key_file}} and in the worker."
+    # site-feed reads the key only at startup: restart it, or home refuses the worker (maintenance screen)
+    platformctl="$HOME/aozora/projects/platform-home/platformctl.py"
+    if [[ -f "$platformctl" ]]; then python3 "$platformctl" restart site-feed; else echo "Restart site-feed to load it."; fi
 
 # fetch Source Serif 4 into public/assets/fonts (pinned release, subset when fontTools is installed)
 fonts:
