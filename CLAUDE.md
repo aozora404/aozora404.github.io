@@ -2,7 +2,8 @@
 
 Shelves project: `site` (resume it first). README.md explains the pieces and how content is published.
 
-- Content comes from home at request time: `content/pages/*.<lang>.md` and `projects/*/website/`.
+- Content comes from home at request time: `content/site.<lang>.md` (name, interface text, footer),
+  `content/pages/*.<lang>.md`, `content/<section>/` folders and `projects/*/website/`. The menu builds itself.
   Every item needs every language (en, ja); the feed leaves out anything that doesn't.
 - `public/assets/routes.js` is shared by the app and the worker: change addresses there only.
 - No frameworks, no external CDNs or trackers; feed is stdlib Python, app is plain JS modules.

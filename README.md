@@ -16,7 +16,7 @@ Cloudflare Worker (edge/worker.js) ── /assets/* ──► the app (public/as
         │  /api/site.json, /media/*: proxied
         ▼
 Tailscale Funnel :10000 ──► site-feed on home (feed/server.py, 127.0.0.1:8794)
-                                reads content/pages/ and every projects/*/website/
+                                reads content/ (pages, sections, site text) and every projects/*/website/
 ```
 
 ## Publishing something
@@ -31,9 +31,26 @@ Tailscale Funnel :10000 ──► site-feed on home (feed/server.py, 127.0.0.1:8
   ```
   It appears on the site within about a minute. Delete the folder and it disappears. Nothing
   outside `website/` folders is ever served.
-- **A page:** `content/pages/<slug>.en.md` and `<slug>.ja.md`, front matter `title`,
-  `description`, optional `nav: <position>` to put it in the menu. `index` is the home page.
-  Page images go in `content/media/`.
+Everything below is plain Markdown on home, read on every request: save a file and the site shows
+it within about 30 seconds, no deploy. Every item needs both languages (`.en.md` and `.ja.md`).
+
+- **A page:** `content/pages/<slug>.en.md` and `<slug>.ja.md`, front matter `title`, `description`.
+  `index` is the home page (also `kana`, `affiliation`). Page images go in `content/media/`.
+- **A section** (a group of pages, e.g. ideas, notes, talks): a folder `content/<section>/` with
+  ```
+  index.en.md / index.ja.md    title, description, nav; the body is the intro above the list
+  <slug>.en.md / <slug>.ja.md  an entry at /<section>/<slug>/: title, summary, optional
+                               date: 2026-11-30 (newest first, shown) and draft: yes (hidden)
+  *.png ...                    images for its entries: ![alt](photo.png)
+  ```
+  The section gets one menu entry and a page listing its entries.
+- **The menu builds itself:** the home page, Projects, every page and every section. `nav: 3` in
+  front matter sets the position, `nav: no` leaves an item out; items without a number follow the
+  numbered ones, A to Z. Projects is at 2 (`projects_nav` in the site file).
+- **The site's own text:** `content/site.en.md` and `site.ja.md`. Front matter: `name` (the site's
+  name) and every interface label ("Projects", "See my projects", the 404 text...); delete a line
+  to get the built-in text back. The body, if any, appears in the footer. The maintenance screen
+  keeps its built-in text: it only shows when home (and so this file) can't be reached.
 - Markdown is a small strict subset (headings, paragraphs, lists, quotes, code, links, images,
   bold/italic); raw HTML shows as text. `just check` lists what is published and what was left out.
 

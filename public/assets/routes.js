@@ -2,9 +2,12 @@
 // so both always agree on which addresses exist and what they are called.
 //
 //   /               /ja/               page "index" (home)
-//   /<slug>/        /ja/<slug>/        any other page from content/pages
+//   /<slug>/        /ja/<slug>/        any other page from content/pages, or a section's list
+//   /<sec>/<slug>/  /ja/<sec>/<slug>/  an entry of section <sec> (content/<sec>/<slug>.<lang>.md)
 //   /projects/      /ja/projects/      the project list
 //   /projects/<id>/ /ja/projects/<id>/ one project
+// Interface text: STRINGS below are the built-in defaults; content/site.<lang>.md overrides any of
+// them through the feed (strings()), except where there is no feed (maintenance, the bare shell).
 // English has no prefix; every other language is /<lang>/. Addresses end in "/".
 
 export const LANGS = ["en", "ja"];
@@ -29,6 +32,7 @@ export const STRINGS = {
     maintenance: "The server behind this site is resting for a moment. This page will come back by itself.",
     retrying: "Checking again shortly…",
     noscript: "This site needs JavaScript.",
+    sectionEmpty: "Nothing here yet.",
   },
   ja: {
     language: "日本語",
@@ -47,6 +51,7 @@ export const STRINGS = {
     maintenance: "このサイトを支えるサーバーが少し休んでいます。復旧すると自動で表示されます。",
     retrying: "まもなく再確認します…",
     noscript: "このサイトには JavaScript が必要です。",
+    sectionEmpty: "まだ何もありません。",
   },
 };
 
@@ -66,14 +71,33 @@ export function parse(pathname) {
     return null;
   }
   if (parts.length === 1 && parts[0] !== "index") return { lang, kind: "page", id: parts[0] };
+  if (parts.length === 2 && parts[1] !== "index") return { lang, kind: "entry", id: `${parts[0]}/${parts[1]}` };
   return null;
+}
+
+/** A one-segment address is a page if one exists, else a section of that name. */
+export function refine(feed, route) {
+  if (route?.kind === "page" && !feed.pages[route.id] && feed.sections?.[route.id]) return { ...route, kind: "section" };
+  return route;
+}
+
+/** Interface text for a language: content/site.<lang>.md over the built-in defaults. */
+export function strings(feed, lang) {
+  return { ...STRINGS[lang], ...(feed?.strings?.[lang] || {}) };
+}
+
+/** An entry of a section, from its route id "section/slug". */
+export function entryOf(feed, id) {
+  const [sec, slug] = id.split("/");
+  const section = feed.sections?.[sec];
+  return section ? { section: sec, sectionData: section, entry: section.entries.find((e) => e.id === slug) } : null;
 }
 
 export function pathFor(lang, kind, id = null) {
   const base = lang === DEFAULT_LANG ? "/" : `/${lang}/`;
   if (kind === "projects") return `${base}projects/`;
   if (kind === "project") return `${base}projects/${id}/`;
-  return id === "index" ? base : `${base}${id}/`;
+  return id === "index" ? base : `${base}${id}/`;   // page, section ("ideas"), entry ("ideas/x")
 }
 
 /** The site's name in a language (the feed gives one per language, or one for all). */
@@ -88,7 +112,7 @@ export const BOTH_NAMES = "雨宮製作所 · Amemiya Works";
 /** What a route shows, given the feed: {found, title, description, image}. */
 export function resolve(feed, route) {
   const name = siteName(feed, route.lang);
-  const s = STRINGS[route.lang];
+  const s = strings(feed, route.lang);
   const home = feed.pages.index?.[route.lang];
   const fallback = { found: false, title: `404 — ${name}`, description: home?.description || name, image: null };
   if (route.kind === "page") {
@@ -100,17 +124,44 @@ export function resolve(feed, route) {
   if (route.kind === "projects") {
     return { found: true, title: `${s.projects} — ${name}`, description: s.projectsLead, image: null };
   }
+  if (route.kind === "section") {
+    const t = feed.sections?.[route.id]?.[route.lang];
+    if (!t) return fallback;
+    return { found: true, title: `${t.title} — ${name}`, description: t.description || home?.description || name, image: null };
+  }
+  if (route.kind === "entry") {
+    const e = entryOf(feed, route.id)?.entry;
+    if (!e) return fallback;
+    const t = e[route.lang];
+    return { found: true, title: `${t.title} — ${name}`, description: t.summary || home?.description || name, image: null };
+  }
   const project = feed.projects.find((p) => p.id === route.id);
   if (!project) return fallback;
   const t = project[route.lang];
   return { found: true, title: `${t.title} — ${name}`, description: t.summary || name, image: project.image };
 }
 
-/** Menu entries: pages that set `nav`, plus Projects at position 2. */
+/** Menu entries, built from the content: the home page, Projects, every page and every section.
+ *  `nav: <number>` in their front matter orders them, `nav: no` leaves one out; unnumbered ones
+ *  follow the numbered ones, alphabetically. Projects sits at 2 unless site.<lang>.md sets
+ *  `projects_nav`. */
 export function navItems(feed, lang) {
-  const items = Object.entries(feed.pages)
-    .filter(([, p]) => p.nav != null)
-    .map(([id, p]) => ({ order: p.nav, href: pathFor(lang, "page", id), label: id === "index" ? STRINGS[lang].homeNav : p[lang].title, route: { kind: "page", id } }));
-  items.push({ order: 2, href: pathFor(lang, "projects"), label: STRINGS[lang].projects, route: { kind: "projects" } });
-  return items.sort((a, b) => a.order - b.order);
+  const s = strings(feed, lang);
+  const items = [];
+  for (const [id, p] of Object.entries(feed.pages)) {
+    if (p.nav === false || !p[lang]) continue;
+    items.push({ order: p.nav ?? (id === "index" ? 1 : null), href: pathFor(lang, "page", id),
+                 label: id === "index" ? s.homeNav : p[lang].title, route: { kind: "page", id } });
+  }
+  for (const [id, sec] of Object.entries(feed.sections || {})) {
+    if (sec.nav === false || !sec[lang]) continue;
+    items.push({ order: sec.nav, href: pathFor(lang, "section", id), label: sec[lang].title, route: { kind: "section", id } });
+  }
+  const projectsNav = s.projectsNav;
+  if (!(typeof projectsNav === "string" && /^(no|false|off|hide|hidden|none)$/i.test(projectsNav))) {
+    items.push({ order: projectsNav != null && /^\d+$/.test(String(projectsNav)) ? Number(projectsNav) : 2,
+                 href: pathFor(lang, "projects"), label: s.projects, route: { kind: "projects" } });
+  }
+  const key = (n) => (n.order == null ? Infinity : n.order);
+  return items.sort((a, b) => key(a) - key(b) || a.label.localeCompare(b.label, lang));
 }

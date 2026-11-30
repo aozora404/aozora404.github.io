@@ -82,7 +82,8 @@ def make_handler(collector: Collector, key: bytes | None):
             parts = path.split("/")          # ['', 'v1', 'media', id, file]
             if len(parts) == 5 and parts[2] == "media":
                 mid, name = unquote(parts[3]), unquote(parts[4])
-                if (mid == SITE_MEDIA_ID or ID.match(mid)) and "/" not in name and name in feed.media.get(mid, {}):
+                # only folders the feed published, and only their own image files
+                if "/" not in name and name in feed.media.get(mid, {}):
                     f = feed.media[mid][name]
                     ctype = MEDIA_TYPES[f.suffix.lower()]
                     # an SVG opened directly must not run scripts on the site's origin
@@ -110,6 +111,8 @@ def main() -> int:
     if args.check:
         d = feed.data
         print(f"{len(d['pages'])} pages, {len(d['projects'])} projects: " + ", ".join(p["id"] for p in d["projects"]))
+        for sec, v in d["sections"].items():
+            print(f"section {sec}: {len(v['entries'])} entries")
         return 1 if feed.warnings else 0
 
     key = args.key_file.read_bytes().strip() if args.key_file.is_file() else None

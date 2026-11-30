@@ -10,7 +10,7 @@
 // Config: HOME_URL and CANONICAL_HOST (wrangler.jsonc vars), SITE_KEY (secret: `just key`).
 // www.<CANONICAL_HOST> -> 301 to the same path on CANONICAL_HOST.
 
-import { BOTH_NAMES, DEFAULT_LANG, LANGS, parse, pathFor, resolve } from "../public/assets/routes.js";
+import { BOTH_NAMES, DEFAULT_LANG, LANGS, parse, pathFor, refine, resolve } from "../public/assets/routes.js";
 
 const FEED_TTL_MS = 30_000;      // reuse a fetched feed this long within one worker instance
 const HOME_TIMEOUT_MS = 3_000;   // after this, home counts as down
@@ -41,7 +41,7 @@ function headTags(origin, route, info) {
   const image = origin + (info.image || "/assets/og.jpg");
   const tags = [
     `<meta name="description" content="${esc(info.description)}">`,
-    `<meta property="og:type" content="${route.kind === "project" ? "article" : "website"}">`,
+    `<meta property="og:type" content="${route.kind === "project" || route.kind === "entry" ? "article" : "website"}">`,
     `<meta property="og:title" content="${esc(info.title)}">`,
     `<meta property="og:description" content="${esc(info.description)}">`,
     `<meta property="og:image" content="${esc(image)}">`,
@@ -70,6 +70,7 @@ async function page(request, env, route, origin) {
       503, { "Retry-After": "300", "Cache-Control": "no-store" });
   }
   const lang = route?.lang || DEFAULT_LANG;
+  route = refine(feed, route);                 // /<name>/ may be a section rather than a page
   const info = resolve(feed, route || { lang, kind: "missing", id: null });
   return rewrite(shell, lang, info.title, headTags(origin, route || { lang }, info), feed,
     info.found ? 200 : 404, { "Cache-Control": "public, max-age=0, must-revalidate" });

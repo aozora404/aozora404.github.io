@@ -2,7 +2,7 @@
 // The edge worker embeds the feed in the page (#boot); without it (home was down, or a
 // stale tab) the app fetches /api/site.json and shows the maintenance screen until home answers.
 
-import { BOTH_NAMES, LANGS, STRINGS, navItems, parse, pathFor, resolve, siteName } from "./routes.js";
+import { BOTH_NAMES, LANGS, STRINGS, entryOf, navItems, parse, pathFor, refine, resolve, siteName, strings } from "./routes.js";
 
 const RETRY_MS = 30_000;          // maintenance: try home again this often
 const REFRESH_MS = 5 * 60_000;    // refresh the feed in the background after this long
@@ -32,17 +32,17 @@ function currentLang() {
 // ---------------------------------------------------------------- views
 
 function header(lang, route) {
-  const s = STRINGS[lang];
   const nav = feed
     ? navItems(feed, lang).map((n) => {
         const here = route && n.route.kind === route.kind && (n.route.kind === "projects" ? true : n.route.id === route.id)
-          || (route?.kind === "project" && n.route.kind === "projects");
+          || (route?.kind === "project" && n.route.kind === "projects")
+          || (route?.kind === "entry" && n.route.kind === "section" && route.id.split("/")[0] === n.route.id);
         return `<a href="${n.href}"${here ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`;
       }).join("")
     : "";
   const others = LANGS.filter((l) => l !== lang).map((l) => {
     const href = route && route.kind !== "missing" ? pathFor(l, route.kind, route.id) : pathFor(l, "page", "index");
-    return `<a href="${href}" hreflang="${l}" lang="${l}">${esc(STRINGS[l].language)}</a>`;
+    return `<a href="${href}" hreflang="${l}" lang="${l}">${esc(strings(feed, l).language)}</a>`;
   }).join(" ");
   const name = feed ? siteName(feed, lang) : BOTH_NAMES;
   return `<header class="site-header">
@@ -54,7 +54,8 @@ function header(lang, route) {
 
 function footer(lang) {
   const name = feed ? siteName(feed, lang) : BOTH_NAMES;
-  return `<footer class="site-footer"><p>© ${new Date().getFullYear()} ${esc(name)}</p></footer>`;
+  const extra = feed?.footer?.[lang] || "";            // the body of content/site.<lang>.md
+  return `<footer class="site-footer">${extra}<p>© ${new Date().getFullYear()} ${esc(name)}</p></footer>`;
 }
 
 function projectCard(p, lang) {
@@ -73,7 +74,7 @@ function projectList(lang, limit = Infinity) {
 const views = {
   page(route) {
     const page = feed.pages[route.id][route.lang];
-    const s = STRINGS[route.lang];
+    const s = strings(feed, route.lang);
     if (route.id === "index") {
       // laid out like the business card: affiliation, the name in capitals, its reading, then a word
       const m = page.meta || {};
@@ -92,11 +93,11 @@ const views = {
     return `<article class="prose"><h1>${esc(page.title)}</h1>${page.html}</article>`;
   },
   projects(route) {
-    const s = STRINGS[route.lang];
+    const s = strings(feed, route.lang);
     return `<h1>${esc(s.projects)}</h1><p class="lead">${esc(s.projectsLead)}</p>${projectList(route.lang)}`;
   },
   project(route) {
-    const s = STRINGS[route.lang];
+    const s = strings(feed, route.lang);
     const p = feed.projects.find((x) => x.id === route.id);
     const t = p[route.lang];
     const links = p.links.length
@@ -111,8 +112,29 @@ const views = {
       <p class="meta">${esc(s.updated)} ${esc(p.updated)}</p>
     </article>`;
   },
+  section(route) {
+    const sec = feed.sections[route.id];
+    const t = sec[route.lang];
+    const s = strings(feed, route.lang);
+    const items = sec.entries.map((e) => {
+      const et = e[route.lang];
+      const date = e.date ? `<time datetime="${esc(e.date)}">${esc(e.date)}</time>` : "";
+      return `<li><a href="${pathFor(route.lang, "entry", `${route.id}/${e.id}`)}"><h3>${esc(et.title)}</h3>
+        ${et.summary ? `<p>${esc(et.summary)}</p>` : ""}</a>${date}</li>`;
+    }).join("");
+    return `<article class="prose section"><h1>${esc(t.title)}</h1>${t.html}
+      ${items ? `<ul class="entries">${items}</ul>` : `<p class="meta">${esc(s.sectionEmpty)}</p>`}</article>`;
+  },
+  entry(route) {
+    const { section, sectionData, entry } = entryOf(feed, route.id);
+    const t = entry[route.lang];
+    return `<article class="prose entry">
+      <p class="back"><a href="${pathFor(route.lang, "section", section)}">← ${esc(sectionData[route.lang].title)}</a></p>
+      <h1>${esc(t.title)}</h1>${entry.date ? `<p class="meta"><time datetime="${esc(entry.date)}">${esc(entry.date)}</time></p>` : ""}
+      ${t.html}</article>`;
+  },
   notFound(lang) {
-    const s = STRINGS[lang];
+    const s = strings(feed, lang);
     return `<section class="center"><p class="big">404</p><h1>${esc(s.notFoundTitle)}</h1>
       <p>${esc(s.notFound)} <a href="${pathFor(lang, "page", "index")}">${esc(s.home)}</a></p></section>`;
   },
@@ -148,6 +170,7 @@ function render() {
     history.replaceState(null, "", route.redirect + location.search + location.hash);
     route = parse(route.redirect);
   }
+  route = refine(feed, route);
   const info = route ? resolve(feed, route) : null;
   let body;
   if (info?.found) {
@@ -155,7 +178,7 @@ function render() {
     setMeta(route.lang, info.title, info.description);
   } else {
     body = views.notFound(lang);
-    setMeta(lang, `404 — ${siteName(feed, lang)}`, STRINGS[lang].notFound);
+    setMeta(lang, `404 — ${siteName(feed, lang)}`, strings(feed, lang).notFound);
     route = route ? { ...route, kind: "missing" } : null;
   }
   app.innerHTML = header(route?.lang ?? lang, route) + `<main>${body}</main>` + footer(route?.lang ?? lang);

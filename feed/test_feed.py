@@ -102,6 +102,82 @@ class ContentTest(Fixture):
         self.assertEqual(len(self.collector.feed().data["projects"]), 2)
 
 
+class SectionsTest(Fixture):
+    def setUp(self):
+        super().setUp()
+        c = self.site / "content"
+        write(c / "ideas/index.en.md", md("Ideas", "Half-formed things.", nav="4", description="Notes"))
+        write(c / "ideas/index.ja.md", md("アイデア", "生煮え。", nav="4"))
+        write(c / "ideas/tea.en.md", md("Tea", "![c](cup.png)", date="2026-11-30", summary="On tea"))
+        write(c / "ideas/tea.ja.md", md("茶", date="2026-11-30"))
+        write(c / "ideas/old.en.md", md("Old", date="2025-01-02"))
+        write(c / "ideas/old.ja.md", md("古い"))
+        write(c / "ideas/undated.en.md", md("Undated"))
+        write(c / "ideas/undated.ja.md", md("日付なし"))
+        write(c / "ideas/wip.en.md", md("WIP", draft="yes"))
+        write(c / "ideas/wip.ja.md", md("作業中"))
+        write(c / "ideas/half.en.md", md("Half"))                                  # no ja: left out
+        write(c / "ideas/bad-date.en.md", md("Bad date", date="30/11/2026"))
+        write(c / "ideas/bad-date.ja.md", md("日付不正"))
+        write(c / "ideas/cup.png", PNG)
+        write(c / "notitle/index.en.md", "no front matter")                       # no title: left out
+        write(c / "projects/index.en.md", md("Clash"))                            # reserved name
+        write(c / "site.en.md", "---\nname: Amemiya Works\nsee_projects: Look around\nprojects_nav: no\n---\nMade with **care**.\n")
+        write(c / "site.ja.md", "---\nname: 雨宮製作所\n---\n")
+        write(c / "pages/hidden.en.md", md("Hidden", nav="no"))
+        write(c / "pages/hidden.ja.md", md("隠し"))
+
+    def test_sections(self):
+        feed = self.collector.feed()
+        sec = feed.data["sections"]
+        self.assertEqual(list(sec), ["ideas"])
+        ideas = sec["ideas"]
+        self.assertEqual(ideas["nav"], 4)
+        self.assertIn("Half-formed", ideas["en"]["html"])
+        self.assertEqual([e["id"] for e in ideas["entries"]], ["tea", "old", "bad-date", "undated"])  # newest first, then undated
+        self.assertEqual(ideas["entries"][0]["en"]["summary"], "On tea")
+        self.assertIn('src="/media/_site-ideas/cup.png"', ideas["entries"][0]["en"]["html"])
+        self.assertIn("cup.png", feed.media["_site-ideas"])
+        w = "\n".join(feed.warnings)
+        for needle in ("ideas/half: missing half.ja.md", "date '30/11/2026'", "section notitle: index.en.md has no title",
+                       "section 'projects': needs another name"):
+            self.assertIn(needle, w)
+
+    def test_site_file_and_nav(self):
+        d = self.collector.feed().data
+        self.assertEqual(d["site"]["name"], {"en": "Amemiya Works", "ja": "雨宮製作所"})
+        self.assertEqual(d["strings"]["en"], {"seeProjects": "Look around", "projectsNav": "no"})
+        self.assertIn("<strong>care</strong>", d["footer"]["en"])
+        self.assertNotIn("ja", d["footer"])
+        self.assertIs(d["pages"]["hidden"]["nav"], False)
+        self.assertEqual(d["pages"]["index"]["nav"], 1)
+
+    def test_section_images_served_nothing_else(self):
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.collector, None))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        write(self.site / "content/ideas/notes.txt", "private")
+        try:
+            def status(path):
+                try:
+                    return urllib.request.urlopen(f"http://127.0.0.1:{httpd.server_port}{path}").status
+                except urllib.error.HTTPError as e:
+                    return e.code
+            self.assertEqual(status("/v1/media/_site-ideas/cup.png"), 200)
+            for path in ("/v1/media/_site-ideas/notes.txt", "/v1/media/_site-ideas/tea.en.md",
+                         "/v1/media/_site-nope/cup.png", "/v1/media/_site-ideas/..%2Ftea.en.md"):
+                self.assertEqual(status(path), 404, path)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_page_and_section_name_clash(self):
+        write(self.site / "content/pages/ideas.en.md", md("Ideas page"))
+        write(self.site / "content/pages/ideas.ja.md", md("ページ"))
+        feed = self.collector.feed()
+        self.assertNotIn("ideas", feed.data["sections"])
+        self.assertIn("section ideas: a page has the same name", "\n".join(feed.warnings))
+
+
 class ServerTest(Fixture):
     def setUp(self):
         super().setUp()
