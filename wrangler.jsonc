@@ -12,7 +12,17 @@
     "not_found_handling": "none",
     "html_handling": "none"
   },
+  // The site lives at amemiya-h.com only (www redirects there in the worker). Declared here, not in
+  // the dashboard, so every deploy (including site-guard's daily one) restores them.
+  "routes": [
+    { "pattern": "amemiya-h.com", "custom_domain": true },
+    { "pattern": "www.amemiya-h.com", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
   "vars": {
+    // the one address of the site; requests for www.<it> are redirected here
+    "CANONICAL_HOST": "amemiya-h.com",
     // home's feed through Tailscale Funnel (port 10000 -> site-feed on 127.0.0.1:8794).
     // Custom ports in fetch() work since the 2024-09-02 compatibility date (allow_custom_ports).
     "HOME_URL": "https://home.tail9d662c.ts.net:10000"

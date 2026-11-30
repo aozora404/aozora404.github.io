@@ -1,7 +1,8 @@
 # site — 雨宮製作所 · Amemiya Works
 
 The site's name is per language: 雨宮製作所 (ja), Amemiya Works (en); `NAME` in feed/server.py.
-aozora404 stays as the GitHub handle and in the workers.dev address.
+Address: https://amemiya-h.com (www redirects there). aozora404 stays as the GitHub handle and
+the worker's name; its workers.dev address is turned off.
 
 A single-page site served by Cloudflare that fills itself from what home publishes.
 When home is down, visitors see a maintenance screen that recovers on its own.
@@ -70,6 +71,8 @@ composition on every page: same size and place, scrolls with the page). Light an
    in the dashboard), then `just key`.
 4. `python3 ~/aozora/projects/platform-home/platformctl.py apply --yes` (starts site-feed).
 5. `sudo tailscale funnel --bg --https=10000 http://127.0.0.1:8794`
-6. Open `https://aozora404.<subdomain>.workers.dev`.
+6. Open `https://amemiya-h.com`.
 
-Custom domain later: buy it at Cloudflare, then Workers > aozora404 > Domains > add it.
+The domains are declared in `wrangler.jsonc` (`routes`, custom domains), not in the dashboard, so
+every deploy, including site-guard's daily one, puts them back. Adding or changing a domain needs
+the token's "Workers Routes: Edit" permission on the amemiya-h.com zone; plain deploys don't.

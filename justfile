@@ -16,7 +16,7 @@ check:
 test:
     python3 -m unittest discover -s feed
     python3 -m unittest discover -s tools
-    node --test edge/routes.test.js
+    node --test edge/routes.test.js edge/worker.test.js
 
 # run the feed in the foreground (the site-feed service normally does this)
 feed *args:
