@@ -11,6 +11,7 @@ default:
 # what home publishes right now: pages, projects, and anything left out (and why)
 check:
     python3 feed/server.py --check
+    @python3 -c "import glob, pathlib; conf = pathlib.Path('/etc/systemd/system/site-feed.service.d/websites.conf'); seen = set(conf.read_text().split()) if conf.exists() else None; new = [] if seen is None else [d for d in sorted(glob.glob(str(pathlib.Path('..').resolve() / '*/website'))) if 'BindReadOnlyPaths=' + d not in seen]; print('warning: the sandboxed feed cannot see', ', '.join(new), '- rerun platform-home/sandbox/setup.sh') if new else None"
 
 # tests: feed service, shared routes, deploy guard
 test:
