@@ -1,0 +1,12 @@
+{
+ "devDependencies": {
+  "wrangler": "4.169.0"
+ },
+ "name": "aozora404-site",
+ "private": true,
+ "scripts": {
+  "deploy": "wrangler deploy",
+  "dev": "wrangler dev"
+ },
+ "type": "module"
+}

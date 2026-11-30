@@ -1,6 +1,7 @@
 # dropq's job inbox (queue, logs, results)
 _jobs/
 
-# build output
-_site/
+node_modules/
+.wrangler/
+.dev.vars
 __pycache__/

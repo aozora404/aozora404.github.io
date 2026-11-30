@@ -1,17 +1,58 @@
 # site commands (run `just` to list)
 project := file_name(justfile_directory())
+cf_env := env_var('HOME') / ".config/site-feed/cloudflare.env"
+key_file := env_var('HOME') / ".config/site-feed/key"
 
 # list the recipes
 default:
     @just --list --unsorted
 
-# build the site into _site/ (fails on missing translations or broken internal links)
-build:
-    python3 tools/build.py
+# what home publishes right now: pages, projects, and anything left out (and why)
+check:
+    python3 feed/server.py --check
 
-# build, then serve _site/ at http://localhost:8000 (on the tailnet: http://home:8000)
-preview port="8000": build
-    python3 -m http.server {{port}} --directory _site
+# tests: feed service + shared routes
+test:
+    python3 -m unittest discover -s feed
+    node --test edge/routes.test.js
+
+# run the feed in the foreground (the site-feed service normally does this)
+feed *args:
+    python3 feed/server.py {{args}}
+
+# install wrangler (Cloudflare's CLI) into node_modules
+deps:
+    npm install --no-audit --no-fund
+
+# the whole site locally at http://localhost:8787, against the running feed on this machine
+dev: deps
+    npx wrangler dev --var HOME_URL:http://127.0.0.1:8794 --ip 127.0.0.1
+
+# publish the worker and the app to Cloudflare
+deploy: deps
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ -f "{{cf_env}}" ]] || { echo "missing {{cf_env}} (CLOUDFLARE_API_TOKEN=..., see README)" >&2; exit 1; }
+    set -a; . "{{cf_env}}"; set +a
+    npx wrangler deploy
+
+# make the shared key (home <-> Cloudflare) and store it on both sides; run again to rotate
+key: deps
+    #!/usr/bin/env bash
+    set -euo pipefail
+    set -a; . "{{cf_env}}"; set +a
+    mkdir -p "$(dirname "{{key_file}}")"
+    ( umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(32))" > "{{key_file}}" )
+    npx wrangler secret put SITE_KEY < "{{key_file}}"
+    echo "Key stored in {{key_file}} and in the worker. Restart site-feed to load it."
+
+# fetch Source Serif 4 into public/assets/fonts (pinned release, subset when fontTools is installed)
+fonts:
+    python3 tools/fonts.py
+
+# re-render the default link-preview image from tools/og.html (needs the fonts)
+og:
+    python3 tools/make_og.py
 
 # start a recipe in tmux; check it with `job log <project>-<recipe>`
 long recipe *args:

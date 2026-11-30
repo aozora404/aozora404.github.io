@@ -1,11 +1,12 @@
-# site (aozora404.github.io)
+# site (aozora404's website)
 
-Shelves project: `site` (resume it first). Read README.md for layout and editing rules.
+Shelves project: `site` (resume it first). README.md explains the pieces and how content is published.
 
-- Every page exists in every language (pages/en, pages/ja); the build enforces it. Write both.
-- Stdlib-only Python, no frameworks, no external CDNs or trackers.
-- Anything pushed to main goes public within minutes (GitHub mirror → Pages). Work on wip
-  branches; merge to main only what the human wants published.
+- Content comes from home at request time: `content/pages/*.<lang>.md` and `projects/*/website/`.
+  Every item needs every language (en, ja); the feed leaves out anything that doesn't.
+- `public/assets/routes.js` is shared by the app and the worker: change addresses there only.
+- No frameworks, no external CDNs or trackers; feed is stdlib Python, app is plain JS modules.
+- `just deploy` makes changes public immediately. The shared key never goes into Shelves or git.
 
 ## Commands
-Run `just` to list recipes. `just build` after every change.
+Run `just` to list recipes. `just test` after every change; `just check` to see what's published.

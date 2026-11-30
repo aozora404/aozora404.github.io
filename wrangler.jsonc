@@ -1,0 +1,21 @@
+// Cloudflare Worker + static assets for the site. Deploy: `just deploy` (from home).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "aozora404",
+  "main": "edge/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    // The worker handles every address except the app's own files under /assets/.
+    "run_worker_first": ["/*", "!/assets/*"],
+    "not_found_handling": "none",
+    "html_handling": "none"
+  },
+  "vars": {
+    // home's feed through Tailscale Funnel (port 10000 -> site-feed on 127.0.0.1:8794).
+    // Custom ports in fetch() work since the 2024-09-02 compatibility date (allow_custom_ports).
+    "HOME_URL": "https://home.tail9d662c.ts.net:10000"
+  },
+  "observability": { "enabled": true }
+}

@@ -1,23 +1,67 @@
-# aozora404.github.io
+# site — aozora404's website
 
-My personal site, in English and Japanese. Plain HTML and CSS, built by a small Python script
-(stdlib only) and published to GitHub Pages by a GitHub Actions workflow.
+A single-page site served by Cloudflare that fills itself from what home publishes.
+When home is down, visitors see a maintenance screen that recovers on its own.
+
+```
+visitor / link-preview crawler
+        │
+        ▼
+Cloudflare Worker (edge/worker.js) ── /assets/* ──► the app (public/assets: shell, app.js, style.css)
+        │  page addresses: fills in title + preview tags, embeds the feed, 404 / 503
+        │  /api/site.json, /media/*: proxied
+        ▼
+Tailscale Funnel :10000 ──► site-feed on home (feed/server.py, 127.0.0.1:8794)
+                                reads content/pages/ and every projects/*/website/
+```
+
+## Publishing something
+- **A project:** give it a `website/` folder:
+  ```
+  projects/<id>/website/
+    meta.json   {"order": 10, "tags": ["Python"], "image": "cover.png",
+                 "links": [{"label": {"en": "Source", "ja": "ソース"}, "url": "https://..."}]}
+    en.md       ---\ntitle: ...\nsummary: one line for lists and previews\n---\nBody in Markdown.
+    ja.md       the same in Japanese (required: a project missing a language is left out)
+    cover.png   images, used in the Markdown as ![alt](cover.png)
+  ```
+  It appears on the site within about a minute. Delete the folder and it disappears. Nothing
+  outside `website/` folders is ever served.
+- **A page:** `content/pages/<slug>.en.md` and `<slug>.ja.md`, front matter `title`,
+  `description`, optional `nav: <position>` to put it in the menu. `index` is the home page.
+  Page images go in `content/media/`.
+- Markdown is a small strict subset (headings, paragraphs, lists, quotes, code, links, images,
+  bold/italic); raw HTML shows as text. `just check` lists what is published and what was left out.
 
 ## Commands
-- `just build`: build into `_site/`. Fails if a page is missing in one language or an internal
-  link is broken.
-- `just preview`: build, then serve `_site/` on port 8000.
+`just` lists them: `check`, `test`, `dev` (whole site locally against home's feed), `deploy`,
+`key` (rotate the shared key), `fonts` (fetch the typeface), `og` (re-render the default preview image).
 
-## Editing
-- Pages: `pages/en/<name>.html` and `pages/ja/<name>.html` (both, always). The first lines hold
-  metadata: `<!-- title: ... -->`, optional `<!-- nav: 2 -->` (position in the menu) and
-  `<!-- description: ... -->`. Other HTML comments are notes to yourself; they are not published.
-  `pages/en/about.html` is published at `/about/`, the Japanese one at `/ja/about/`.
-- Projects: add an entry to `projects.json`; it shows up wherever a page says `{{projects}}`.
-- Look: `static/style.css` (light and dark). Page frame: `layout.html`. UI strings: `strings.json`.
-- Custom domain later: set `"url"` and `"domain"` in `site.json` (the build writes `CNAME`), then
-  point the domain's DNS at GitHub Pages and set it in the repo's Pages settings.
+## Look
+Paper, ink and Source Serif 4, after the business card: small-caps affiliation, the name in
+capitals with its reading, the logo's pieces as pale shapes cut off at the right edge (large on
+the home page, retreating into the corner on reading pages). Light and dark. The home page's
+`affiliation` (lines split by ` | `, first = institution) and `kana` come from
+`content/pages/index.<lang>.md`. Logo: constructed exactly by `tools/logo.py` (square sides 1 and √2, hexagon edges 1 and √2, gaps 1/8); the path is in `public/assets/logo.svg`, `favicon.svg`, app.js, shell.html and tools/og.html.
 
-## Publishing
-Forgejo `shelves/site` push-mirrors to GitHub `aozora404/aozora404.github.io`. Every push to
-`main` there runs `.github/workflows/pages.yml`: build, upload `_site/`, deploy.
+## Pieces
+- `feed/`: site-feed, stdlib Python. `/healthz`, `/v1/site.json`, `/v1/media/<id>/<file>`;
+  `/v1/` needs the shared key (`X-Site-Key`, from `~/.config/site-feed/key`). Service
+  `site-feed` in platform-home/services.toml.
+- `public/assets/routes.js`: addresses, titles and UI strings, shared by app and worker.
+- `edge/worker.js`: the Cloudflare Worker. `HOME_URL` in wrangler.jsonc; `SITE_KEY` is a secret.
+- Addresses: English at `/`, Japanese at `/ja/`; `/projects/`, `/projects/<id>/`, `/<page>/`.
+  Unknown addresses get a real 404; home down gives 503 + `Retry-After` (search engines wait).
+
+## One-time setup (home)
+1. Cloudflare: create an API token from the "Edit Cloudflare Workers" template and save it as
+   `CLOUDFLARE_API_TOKEN=...` in `~/.config/site-feed/cloudflare.env` (chmod 600). Add
+   `CLOUDFLARE_ACCOUNT_ID=...` too if the token can see more than one account.
+2. `just fonts && just og` (typeface and preview image; not fetched at deploy time).
+3. `just deploy` once (creates the worker; on first use Cloudflare asks for a workers.dev subdomain
+   in the dashboard), then `just key`.
+4. `python3 ~/aozora/projects/platform-home/platformctl.py apply --yes` (starts site-feed).
+5. `sudo tailscale funnel --bg --https=10000 http://127.0.0.1:8794`
+6. Open `https://aozora404.<subdomain>.workers.dev`.
+
+Custom domain later: buy it at Cloudflare, then Workers > aozora404 > Domains > add it.
