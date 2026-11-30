@@ -1,14 +1,14 @@
 """site-feed: serves what home publishes to the website (stdlib only).
 
   GET /healthz                    {"ok": true}                     (no key)
-  GET /v1/site.json               the whole feed (pages + projects)
-  GET /v1/media/<id>/<file>       an image from a website/ folder
+  GET /v1/site.json               the whole feed (pages, sections, site text)
+  GET /v1/media/<id>/<file>       an image from content/media or a section's folder
 
 Only the Cloudflare Worker calls /v1/: it sends the shared key in X-Site-Key, read here
 from --key-file. Without a key file the check is off (local testing only; logged).
 Listens on 127.0.0.1; Tailscale Funnel (port 10000) is the only way in from outside.
 
-  python3 feed/server.py [--port 8794] [--projects ~/aozora/projects] [--site <this project>]
+  python3 feed/server.py [--port 8794] [--site <this project>]
   python3 feed/server.py --check        print the feed's warnings and exit (1 if any)
 """
 from __future__ import annotations
@@ -98,28 +98,28 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8794)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--projects", type=Path, default=SITE_DIR.parent)
+    ap.add_argument("--projects", type=Path, help=argparse.SUPPRESS)   # old units pass it; unused
     ap.add_argument("--site", type=Path, default=SITE_DIR)
     ap.add_argument("--key-file", type=Path, default=Path.home() / ".config/site-feed/key")
     ap.add_argument("--check", action="store_true", help="print warnings and exit")
     args = ap.parse_args()
 
-    collector = Collector(args.site, args.projects, LANGUAGES, NAME)
+    collector = Collector(args.site, LANGUAGES, NAME)
     feed = collector.feed()
     for w in feed.warnings:
         print(f"warning: {w}", file=sys.stderr)
     if args.check:
         d = feed.data
-        print(f"{len(d['pages'])} pages, {len(d['projects'])} projects: " + ", ".join(p["id"] for p in d["projects"]))
+        print(f"{len(d['pages'])} pages: " + ", ".join(d["pages"]))
         for sec, v in d["sections"].items():
-            print(f"section {sec}: {len(v['entries'])} entries")
+            print(f"section {sec}: {len(v['entries'])} entries: " + ", ".join(e["id"] for e in v["entries"]))
         return 1 if feed.warnings else 0
 
     key = args.key_file.read_bytes().strip() if args.key_file.is_file() else None
     if key is None:
         print(f"warning: no key file at {args.key_file}: /v1/ is open to anyone who can reach this port", file=sys.stderr)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(collector, key))
-    print(f"site-feed on http://{args.host}:{args.port} ({len(feed.data['projects'])} projects)", file=sys.stderr)
+    print(f"site-feed on http://{args.host}:{args.port} ({len(feed.data['sections'])} sections)", file=sys.stderr)
     server.serve_forever()
     return 0
 

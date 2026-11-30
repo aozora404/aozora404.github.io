@@ -2,7 +2,7 @@
 // except /assets/* (the app's static files, served directly by Cloudflare).
 //
 //   /api/site.json        the feed, fetched from home (same origin: no CORS, home's address stays private)
-//   /media/<id>/<file>    images from website/ folders on home
+//   /media/<id>/<file>    images from content/ on home
 //   any page address      the app shell, with that page's title, description and preview tags
 //                         filled in and the feed embedded, so the app renders without a second request.
 //                         Unknown address -> 404. Home unreachable -> 503 + maintenance screen.
@@ -41,7 +41,7 @@ function headTags(origin, route, info) {
   const image = origin + (info.image || "/assets/og.jpg");
   const tags = [
     `<meta name="description" content="${esc(info.description)}">`,
-    `<meta property="og:type" content="${route.kind === "project" || route.kind === "entry" ? "article" : "website"}">`,
+    `<meta property="og:type" content="${route.kind === "entry" ? "article" : "website"}">`,
     `<meta property="og:title" content="${esc(info.title)}">`,
     `<meta property="og:description" content="${esc(info.description)}">`,
     `<meta property="og:image" content="${esc(image)}">`,

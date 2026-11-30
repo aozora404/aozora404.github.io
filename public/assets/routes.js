@@ -4,8 +4,7 @@
 //   /               /ja/               page "index" (home)
 //   /<slug>/        /ja/<slug>/        any other page from content/pages, or a section's list
 //   /<sec>/<slug>/  /ja/<sec>/<slug>/  an entry of section <sec> (content/<sec>/<slug>.<lang>.md)
-//   /projects/      /ja/projects/      the project list
-//   /projects/<id>/ /ja/projects/<id>/ one project
+// The projects are a section like any other (content/projects/).
 // Interface text: STRINGS below are the built-in defaults; content/site.<lang>.md overrides any of
 // them through the feed (strings()), except where there is no feed (maintenance, the bare shell).
 // English has no prefix; every other language is /<lang>/. Addresses end in "/".
@@ -18,13 +17,8 @@ export const STRINGS = {
   en: {
     language: "English",
     homeNav: "Home",
-    projects: "Projects",
-    projectsLead: "Things I've built.",
     seeProjects: "See my projects",
     allProjects: "All projects",
-    back: "← All projects",
-    updated: "Updated",
-    links: "Links",
     notFoundTitle: "Sky not found.",
     notFound: "This page drifted off somewhere.",
     home: "Back to the home page",
@@ -37,13 +31,8 @@ export const STRINGS = {
   ja: {
     language: "日本語",
     homeNav: "ホーム",
-    projects: "プロジェクト",
-    projectsLead: "これまでに作ったもの。",
     seeProjects: "プロジェクトを見る",
     allProjects: "すべてのプロジェクト",
-    back: "← プロジェクト一覧",
-    updated: "更新",
-    links: "リンク",
     notFoundTitle: "空が見つかりません。",
     notFound: "このページはどこかへ流れていきました。",
     home: "ホームへ戻る",
@@ -65,11 +54,6 @@ export function parse(pathname) {
   if (parts.length && LANGS.includes(parts[0]) && parts[0] !== DEFAULT_LANG) lang = parts.shift();
   if (!parts.every((p) => SEGMENT.test(p))) return null;
   if (parts.length === 0) return { lang, kind: "page", id: "index" };
-  if (parts[0] === "projects") {
-    if (parts.length === 1) return { lang, kind: "projects", id: null };
-    if (parts.length === 2) return { lang, kind: "project", id: parts[1] };
-    return null;
-  }
   if (parts.length === 1 && parts[0] !== "index") return { lang, kind: "page", id: parts[0] };
   if (parts.length === 2 && parts[1] !== "index") return { lang, kind: "entry", id: `${parts[0]}/${parts[1]}` };
   return null;
@@ -95,8 +79,6 @@ export function entryOf(feed, id) {
 
 export function pathFor(lang, kind, id = null) {
   const base = lang === DEFAULT_LANG ? "/" : `/${lang}/`;
-  if (kind === "projects") return `${base}projects/`;
-  if (kind === "project") return `${base}projects/${id}/`;
   return id === "index" ? base : `${base}${id}/`;   // page, section ("ideas"), entry ("ideas/x")
 }
 
@@ -112,7 +94,6 @@ export const BOTH_NAMES = "雨宮製作所 · Amemiya Works";
 /** What a route shows, given the feed: {found, title, description, image}. */
 export function resolve(feed, route) {
   const name = siteName(feed, route.lang);
-  const s = strings(feed, route.lang);
   const home = feed.pages.index?.[route.lang];
   const fallback = { found: false, title: `404 — ${name}`, description: home?.description || name, image: null };
   if (route.kind === "page") {
@@ -120,9 +101,6 @@ export function resolve(feed, route) {
     if (!page) return fallback;
     const title = `${page.title} — ${name}`;   // home: the person's name first, for search
     return { found: true, title, description: page.description || home?.description || name, image: null };
-  }
-  if (route.kind === "projects") {
-    return { found: true, title: `${s.projects} — ${name}`, description: s.projectsLead, image: null };
   }
   if (route.kind === "section") {
     const t = feed.sections?.[route.id]?.[route.lang];
@@ -133,18 +111,21 @@ export function resolve(feed, route) {
     const e = entryOf(feed, route.id)?.entry;
     if (!e) return fallback;
     const t = e[route.lang];
-    return { found: true, title: `${t.title} — ${name}`, description: t.summary || home?.description || name, image: null };
+    return { found: true, title: `${t.title} — ${name}`, description: t.summary || home?.description || name, image: e.image || null };
   }
-  const project = feed.projects.find((p) => p.id === route.id);
-  if (!project) return fallback;
-  const t = project[route.lang];
-  return { found: true, title: `${t.title} — ${name}`, description: t.summary || name, image: project.image };
+  return fallback;
 }
 
-/** Menu entries, built from the content: the home page, Projects, every page and every section.
+/** The section the home page shows the first entries of: its `featured` key, default "projects". */
+export function featured(feed, lang) {
+  const id = feed.pages.index?.[lang]?.meta?.featured || "projects";
+  const sec = feed.sections?.[id];
+  return sec?.[lang] ? { id, section: sec } : null;
+}
+
+/** Menu entries, built from the content: the home page, every page and every section.
  *  `nav: <number>` in their front matter orders them, `nav: no` leaves one out; unnumbered ones
- *  follow the numbered ones, alphabetically. Projects sits at 2 unless site.<lang>.md sets
- *  `projects_nav`. */
+ *  follow the numbered ones, alphabetically. */
 export function navItems(feed, lang) {
   const s = strings(feed, lang);
   const items = [];
@@ -156,11 +137,6 @@ export function navItems(feed, lang) {
   for (const [id, sec] of Object.entries(feed.sections || {})) {
     if (sec.nav === false || !sec[lang]) continue;
     items.push({ order: sec.nav, href: pathFor(lang, "section", id), label: sec[lang].title, route: { kind: "section", id } });
-  }
-  const projectsNav = s.projectsNav;
-  if (!(typeof projectsNav === "string" && /^(no|false|off|hide|hidden|none)$/i.test(projectsNav))) {
-    items.push({ order: projectsNav != null && /^\d+$/.test(String(projectsNav)) ? Number(projectsNav) : 2,
-                 href: pathFor(lang, "projects"), label: s.projects, route: { kind: "projects" } });
   }
   const key = (n) => (n.order == null ? Infinity : n.order);
   return items.sort((a, b) => key(a) - key(b) || a.label.localeCompare(b.label, lang));

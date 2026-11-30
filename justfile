@@ -8,10 +8,10 @@ state := env_var('HOME') / ".config/site-feed/deployments.json"
 default:
     @just --list --unsorted
 
-# what home publishes right now: pages, projects, and anything left out (and why)
+# what home publishes right now: pages, sections and their entries, and anything left out (and why)
 check:
     python3 feed/server.py --check
-    @python3 -c "import glob, pathlib; conf = pathlib.Path('/etc/systemd/system/site-feed.service.d/websites.conf'); seen = set(conf.read_text().split()) if conf.exists() else None; new = [] if seen is None else [d for d in sorted(glob.glob(str(pathlib.Path('..').resolve() / '*/website'))) if 'BindReadOnlyPaths=' + d not in seen]; print('warning: the sandboxed feed cannot see', ', '.join(new), '- rerun platform-home/sandbox/setup.sh') if new else None"
+    @test ! -e /etc/systemd/system/site-feed.service.d/websites.conf || echo "note: the feed's old website/ binds are still in place; rerun platform-home/sandbox/setup.sh to drop them"
 
 # tests: feed service, shared routes, deploy guard
 test:

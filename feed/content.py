@@ -1,37 +1,38 @@
 """Collect everything home publishes into one feed (stdlib only).
 
-Sources, all opt-in by folder:
-  <site>/content/site.<lang>.md           the site itself: name, interface text (front matter),
-                                          footer (body). Any key left out keeps the built-in text.
-  <site>/content/pages/<slug>.<lang>.md   site pages (index = home page, about, ...)
-  <site>/content/media/<file>             their images: ![x](file.png)
-  <site>/content/<section>/                a section: one menu entry, a page listing its entries
-      index.<lang>.md                     the section's title, description, nav; body = intro
-      <slug>.<lang>.md                    an entry at /<section>/<slug>/ (date: YYYY-MM-DD sorts
-                                          newest first and is shown; draft: yes hides it)
-      *.png ...                           images for the section's entries
-  <projects>/<id>/website/                 a project on the site:
-      meta.json   {"order": 10, "tags": [...], "links": [{"label": {"en": .., "ja": ..}, "url": ..}],
-                   "image": "cover.png"}            (all optional)
-      <lang>.md   one per language, required for every language
-      *.png ...   media, referenced by bare file name
+Sources, all under <site>/content/:
+  site.<lang>.md           the site itself: name, interface text (front matter),
+                           footer (body). Any key left out keeps the built-in text.
+  pages/<slug>.<lang>.md   site pages (index = home page, about, ...)
+  media/<file>             their images: ![x](file.png)
+  <section>/               a section: one menu entry, a page listing its entries
+      index.<lang>.md      the section's title, description, nav, layout; body = intro
+      <slug>.<lang>.md     an entry at /<section>/<slug>/
+      *.png ...            images for the section's entries
+  The projects are just a section (content/projects/, layout: cards).
 
 A .md file starts with a front-matter block:
   ---
   title: LAN Tabletop
-  summary: One line for lists and link previews     (projects)
-  description: One line for link previews           (pages, sections, entries)
+  description: One line for link previews           (pages, sections)
+  summary: One line for lists and link previews     (entries)
   nav: 2                                            (pages, sections: position in the menu;
                                                      "no" keeps it out; unset = after the numbered ones)
+  layout: cards                                     (sections: entries as cards with picture
+                                                     and tags; default: a plain list)
+  date: 2026-11-30   draft: yes                     (entries: shown, sorts newest first / hidden)
+  order: 10                                         (entries: fixed position, before dated ones)
+  tags: Python, games                               (entries: shown on cards and the entry page)
+  image: cover.png                                  (entries: a picture in the section's folder)
   ---
 Other keys are passed to the app as-is in "meta" (pages), e.g. the home page's
-`kana` and `affiliation` (lines separated by " | ").
+`kana`, `affiliation` (lines separated by " | ") and `featured` (the section whose
+first entries the home page shows; default projects, "no" for none).
 Anything that breaks a rule (missing language, bad id, no title) is left out and
 reported in Feed.warnings; it never breaks the rest of the site.
 """
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -49,7 +50,8 @@ FRONT = re.compile(r"\A---\n(.*?)\n---\n?", re.S)
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 NO = {"no", "false", "off", "hide", "hidden", "none"}
 # folder names that can't be sections: the fixed parts of the site's addresses and of content/
-RESERVED = {"pages", "media", "projects", "api", "assets", "index", "v1"}
+RESERVED = {"pages", "media", "api", "assets", "index", "v1"}
+LAYOUTS = {"list", "cards"}
 
 
 def nav_of(value: str | None):
@@ -88,18 +90,15 @@ class Feed:
 
 
 class Collector:
-    def __init__(self, site_dir: Path, projects_dir: Path, languages: list[str], name: str | dict[str, str]):
-        self.site_dir, self.projects_dir = site_dir, projects_dir
+    def __init__(self, site_dir: Path, languages: list[str], name: str | dict[str, str]):
+        self.site_dir = site_dir
         self.languages, self.name = languages, name
         self._sig: tuple | None = None
         self._feed: Feed | None = None
 
     # -- change detection: rebuild only when a source file changed
     def _sources(self) -> list[Path]:
-        files = list((self.site_dir / "content").rglob("*"))
-        for pub in self.projects_dir.glob("*/website"):
-            files.extend(pub.iterdir())
-        return sorted(f for f in files if f.is_file())
+        return sorted(f for f in (self.site_dir / "content").rglob("*") if f.is_file())
 
     def feed(self) -> Feed:
         files = self._sources()
@@ -184,7 +183,7 @@ class Collector:
                 continue
             mid = f"{SITE_MEDIA_ID}-{sec}"
             media[mid] = self._media_of(d)
-            head, nav = {}, None
+            head, nav, layout = {}, None, None
             for lang in self.languages:
                 f = d / f"index.{lang}.md"
                 if not f.is_file():
@@ -195,6 +194,11 @@ class Collector:
                     warnings.append(f"section {sec}: {f.name} has no title")
                     break
                 nav = meta.get("nav", nav)
+                if meta.get("layout"):
+                    if meta["layout"].lower() in LAYOUTS:
+                        layout = layout or meta["layout"].lower()
+                    else:
+                        warnings.append(f"section {sec}: layout {meta['layout']!r} isn't list or cards; ignored")
                 head[lang] = {"title": meta["title"], "description": meta.get("description", ""),
                               "html": render(body, media_url(mid))}
             else:
@@ -204,6 +208,7 @@ class Collector:
                         warnings.append(f"{sec}/{slug}: name must be lowercase letters, digits and dashes")
                         continue
                     item, date, draft = {"id": slug}, "", False
+                    order, tags, image = None, None, None
                     for lang in self.languages:
                         f = d / f"{slug}.{lang}.md"
                         if not f.is_file():
@@ -219,68 +224,35 @@ class Collector:
                                 date = date or meta["date"]
                             else:
                                 warnings.append(f"{sec}/{slug}: date {meta['date']!r} isn't YYYY-MM-DD; ignored")
+                        if meta.get("order"):
+                            if re.match(r"^-?\d+$", meta["order"]):
+                                order = order if order is not None else int(meta["order"])
+                            else:
+                                warnings.append(f"{sec}/{slug}: order {meta['order']!r} isn't a whole number; ignored")
+                        if meta.get("tags") and tags is None:
+                            tags = [t.strip() for t in meta["tags"].split(",") if t.strip()]
+                        if meta.get("image") and image is None:
+                            if meta["image"] in media[mid]:
+                                image = f"/media/{mid}/{meta['image']}"
+                            else:
+                                warnings.append(f"{sec}/{slug}: image {meta['image']!r} not found in content/{sec}/")
+                                image = ""
                         newest = max(newest, f.stat().st_mtime)
                         item[lang] = {"title": meta["title"],
                                       "summary": meta.get("summary") or meta.get("description", ""),
                                       "html": render(body, media_url(mid))}
                     else:
                         if not draft:
-                            item["date"] = date or None
+                            item.update(date=date or None, order=order, tags=tags or [], image=image or None)
                             entries.append(item)
-                dated = sorted((e for e in entries if e["date"]), key=lambda e: (e["date"], e["id"]), reverse=True)
-                entries = dated + [e for e in entries if not e["date"]]
-                sections[sec] = {"nav": nav_of(nav), **head, "entries": entries}
+                # fixed positions first (order), then newest first (date), then A to Z
+                ordered = sorted((e for e in entries if e["order"] is not None), key=lambda e: (e["order"], e["id"]))
+                rest = [e for e in entries if e["order"] is None]
+                dated = sorted((e for e in rest if e["date"]), key=lambda e: (e["date"], e["id"]), reverse=True)
+                entries = ordered + dated + [e for e in rest if not e["date"]]
+                sections[sec] = {"nav": nav_of(nav), "layout": layout or "list", **head, "entries": entries}
                 continue
             del media[mid]          # a section left out serves nothing
-
-        # projects
-        projects = []
-        for pub in sorted(self.projects_dir.glob("*/website")):
-            pid = pub.parent.name.lower()
-            if not ID.match(pid) or pid == SITE_MEDIA_ID:
-                warnings.append(f"project folder {pub.parent.name!r}: name must be lowercase letters, digits and dashes")
-                continue
-            try:
-                meta_json = json.loads((pub / "meta.json").read_text(encoding="utf-8")) if (pub / "meta.json").is_file() else {}
-            except json.JSONDecodeError as e:
-                warnings.append(f"project {pid}: meta.json: {e}")
-                continue
-            media[pid] = self._media_of(pub)
-            item = {"id": pid, "order": int(meta_json.get("order", 100)),
-                    "tags": [str(t) for t in meta_json.get("tags", [])], "links": [], "image": None}
-            image = meta_json.get("image")
-            if image:
-                if image in media[pid]:
-                    item["image"] = f"/media/{pid}/{image}"
-                else:
-                    warnings.append(f"project {pid}: image {image!r} not found in website/")
-            for link in meta_json.get("links", []):
-                url = str(link.get("url", ""))
-                if not re.match(r"^https?://", url):
-                    warnings.append(f"project {pid}: link {url!r} skipped (http/https only)")
-                    continue
-                label = link.get("label", url)
-                item["links"].append({"url": url, "label": label if isinstance(label, dict) else {l: str(label) for l in self.languages}})
-            updated = 0.0
-            for lang in self.languages:
-                f = pub / f"{lang}.md"
-                if not f.is_file():
-                    warnings.append(f"project {pid}: missing website/{lang}.md")
-                    del media[pid]          # a project left out serves nothing
-                    break
-                meta, body = front_matter(f.read_text(encoding="utf-8"))
-                if not meta.get("title"):
-                    warnings.append(f"project {pid}: website/{lang}.md has no title")
-                    del media[pid]
-                    break
-                updated = max(updated, f.stat().st_mtime)
-                item[lang] = {"title": meta["title"], "summary": meta.get("summary", ""),
-                              "html": render(body, media_url(pid))}
-            else:
-                item["updated"] = datetime.fromtimestamp(updated, timezone.utc).date().isoformat()
-                newest = max(newest, updated)
-                projects.append(item)
-        projects.sort(key=lambda p: (p["order"], p["id"]))
 
         data = {
             "version": 1,
@@ -289,7 +261,6 @@ class Collector:
             "footer": footer,
             "updated": datetime.fromtimestamp(newest or 0, timezone.utc).isoformat(timespec="seconds"),
             "pages": pages,
-            "projects": projects,
             "sections": sections,
         }
         return Feed(data, media, warnings)

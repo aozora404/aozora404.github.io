@@ -62,21 +62,25 @@ class Fixture(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.site = self.tmp / "site"
-        self.projects = self.tmp
-        write(self.site / "content/pages/index.en.md", md("Home", nav="1", kana="ホーム"))
-        write(self.site / "content/pages/index.ja.md", md("ホーム", nav="1"))
-        write(self.site / "content/pages/about.en.md", md("About"))          # no ja: left out
-        write(self.tmp / "good/website/en.md", md("Good", "![s](shot.png)", summary="S"))
-        write(self.tmp / "good/website/ja.md", md("良い", summary="要約"))
-        write(self.tmp / "good/website/shot.png", PNG)
-        write(self.tmp / "good/website/meta.json", json.dumps({
-            "order": 5, "image": "shot.png", "tags": ["t"],
-            "links": [{"label": "Repo", "url": "https://e.com"}, {"url": "javascript:x"}]}))
-        write(self.tmp / "good/secret.md", "not public")
-        write(self.tmp / "half/website/en.md", md("Half"))                      # no ja: left out
-        write(self.tmp / "half/website/pic.png", PNG)
-        write(self.tmp / "Bad_Name/website/en.md", md("Bad"))
-        self.collector = Collector(self.site, self.projects, ["en", "ja"], "test")
+        c = self.site / "content"
+        write(c / "pages/index.en.md", md("Home", nav="1", kana="ホーム"))
+        write(c / "pages/index.ja.md", md("ホーム", nav="1"))
+        write(c / "pages/about.en.md", md("About"))          # no ja: left out
+        # the projects: a section like any other, shown as cards
+        write(c / "projects/index.en.md", md("Projects", "Things I've built.", nav="2", layout="cards"))
+        write(c / "projects/index.ja.md", md("プロジェクト", nav="2"))
+        write(c / "projects/good.en.md", md("Good", "![s](shot.png)", summary="S", order="5",
+                                            tags="Python, games", image="shot.png"))
+        write(c / "projects/good.ja.md", md("良い", summary="要約"))
+        write(c / "projects/later.en.md", md("Later", order="20", image="missing.png"))
+        write(c / "projects/later.ja.md", md("後"))
+        write(c / "projects/dated.en.md", md("Dated", date="2026-01-01", order="soon"))
+        write(c / "projects/dated.ja.md", md("日付"))
+        write(c / "projects/shot.png", PNG)
+        write(c / "projects/half.en.md", md("Half"))                      # no ja: left out
+        write(c / "projects/Bad_Name.en.md", md("Bad"))
+        write(c / "projects/secret.txt", "not public")
+        self.collector = Collector(self.site, ["en", "ja"], "test")
 
 
 class ContentTest(Fixture):
@@ -84,22 +88,36 @@ class ContentTest(Fixture):
         feed = self.collector.feed()
         self.assertEqual(list(feed.data["pages"]), ["index"])
         self.assertEqual(feed.data["pages"]["index"]["en"]["meta"], {"kana": "ホーム"})
-        self.assertEqual([p["id"] for p in feed.data["projects"]], ["good"])
-        good = feed.data["projects"][0]
-        self.assertEqual(good["image"], "/media/good/shot.png")
-        self.assertEqual([l["url"] for l in good["links"]], ["https://e.com"])
-        self.assertEqual(good["links"][0]["label"], {"en": "Repo", "ja": "Repo"})
-        self.assertIn('src="/media/good/shot.png"', good["en"]["html"])
+        self.assertNotIn("projects", feed.data)                       # no separate project list any more
+        projects = feed.data["sections"]["projects"]
+        self.assertEqual(projects["layout"], "cards")
+        self.assertEqual(projects["nav"], 2)
+        # fixed positions first, then dated; a bad order is ignored
+        self.assertEqual([e["id"] for e in projects["entries"]], ["good", "later", "dated"])
+        good = projects["entries"][0]
+        self.assertEqual(good["image"], "/media/_site-projects/shot.png")
+        self.assertEqual(good["tags"], ["Python", "games"])
+        self.assertEqual(good["order"], 5)
+        self.assertIn('src="/media/_site-projects/shot.png"', good["en"]["html"])
+        self.assertIsNone(projects["entries"][1]["image"])
         w = "\n".join(feed.warnings)
-        for needle in ("page about: missing about.ja.md", "project half: missing website/ja.md",
-                       "'Bad_Name'", "javascript:x"):
+        for needle in ("page about: missing about.ja.md", "projects/half: missing half.ja.md",
+                       "projects/Bad_Name: name must be", "image 'missing.png' not found",
+                       "order 'soon' isn't a whole number"):
             self.assertIn(needle, w)
+
+    def test_layout_defaults_and_checks(self):
+        write(self.site / "content/ideas/index.en.md", md("Ideas", layout="grid"))
+        write(self.site / "content/ideas/index.ja.md", md("アイデア"))
+        feed = self.collector.feed()
+        self.assertEqual(feed.data["sections"]["ideas"]["layout"], "list")
+        self.assertIn("layout 'grid' isn't list or cards", "\n".join(feed.warnings))
 
     def test_rebuilds_on_change(self):
         first = self.collector.feed()
         self.assertIs(first, self.collector.feed())
-        write(self.tmp / "half/website/ja.md", md("半分"))
-        self.assertEqual(len(self.collector.feed().data["projects"]), 2)
+        write(self.site / "content/projects/half.ja.md", md("半分"))
+        self.assertEqual(len(self.collector.feed().data["sections"]["projects"]["entries"]), 4)
 
 
 class SectionsTest(Fixture):
@@ -121,8 +139,8 @@ class SectionsTest(Fixture):
         write(c / "ideas/bad-date.ja.md", md("日付不正"))
         write(c / "ideas/cup.png", PNG)
         write(c / "notitle/index.en.md", "no front matter")                       # no title: left out
-        write(c / "projects/index.en.md", md("Clash"))                            # reserved name
-        write(c / "site.en.md", "---\nname: Amemiya Works\nsee_projects: Look around\nprojects_nav: no\n---\nMade with **care**.\n")
+        write(c / "api/index.en.md", md("Clash"))                                 # reserved name
+        write(c / "site.en.md", "---\nname: Amemiya Works\nsee_projects: Look around\n---\nMade with **care**.\n")
         write(c / "site.ja.md", "---\nname: 雨宮製作所\n---\n")
         write(c / "pages/hidden.en.md", md("Hidden", nav="no"))
         write(c / "pages/hidden.ja.md", md("隠し"))
@@ -130,7 +148,7 @@ class SectionsTest(Fixture):
     def test_sections(self):
         feed = self.collector.feed()
         sec = feed.data["sections"]
-        self.assertEqual(list(sec), ["ideas"])
+        self.assertEqual(list(sec), ["ideas", "projects"])
         ideas = sec["ideas"]
         self.assertEqual(ideas["nav"], 4)
         self.assertIn("Half-formed", ideas["en"]["html"])
@@ -140,13 +158,13 @@ class SectionsTest(Fixture):
         self.assertIn("cup.png", feed.media["_site-ideas"])
         w = "\n".join(feed.warnings)
         for needle in ("ideas/half: missing half.ja.md", "date '30/11/2026'", "section notitle: index.en.md has no title",
-                       "section 'projects': needs another name"):
+                       "section 'api': needs another name"):
             self.assertIn(needle, w)
 
     def test_site_file_and_nav(self):
         d = self.collector.feed().data
         self.assertEqual(d["site"]["name"], {"en": "Amemiya Works", "ja": "雨宮製作所"})
-        self.assertEqual(d["strings"]["en"], {"seeProjects": "Look around", "projectsNav": "no"})
+        self.assertEqual(d["strings"]["en"], {"seeProjects": "Look around"})
         self.assertIn("<strong>care</strong>", d["footer"]["en"])
         self.assertNotIn("ja", d["footer"])
         self.assertIs(d["pages"]["hidden"]["nav"], False)
@@ -205,18 +223,19 @@ class ServerTest(Fixture):
         self.assertEqual(self.get("/v1/site.json", key="wrong")[0], 403)
         status, headers, body = self.get("/v1/site.json")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["projects"][0]["id"], "good")
+        self.assertEqual(json.loads(body)["sections"]["projects"]["entries"][0]["id"], "good")
 
     def test_etag(self):
         _, headers, _ = self.get("/v1/site.json")
         self.assertEqual(self.get("/v1/site.json", headers={"If-None-Match": headers["ETag"]})[0], 304)
 
-    def test_media_only_from_website_folders(self):
-        status, headers, body = self.get("/v1/media/good/shot.png")
+    def test_media_only_from_content_folders(self):
+        status, headers, body = self.get("/v1/media/_site-projects/shot.png")
         self.assertEqual((status, body), (200, PNG))
         self.assertIn("sandbox", headers["Content-Security-Policy"])
-        for path in ("/v1/media/good/secret.md", "/v1/media/good/..%2Fsecret.md", "/v1/media/../good/website/shot.png",
-                     "/v1/media/half/en.md", "/v1/media/half/pic.png", "/v1/media/nope/shot.png"):
+        for path in ("/v1/media/_site-projects/secret.txt", "/v1/media/_site-projects/..%2Fpages%2Findex.en.md",
+                     "/v1/media/../site/content/projects/shot.png", "/v1/media/_site-projects/good.en.md",
+                     "/v1/media/good/shot.png", "/v1/media/nope/shot.png"):
             self.assertEqual(self.get(path)[0], 404, path)
 
 

@@ -86,7 +86,7 @@ body { position: relative; }
 .button { display: inline-block; margin-top: 0.5rem; padding: 0.45rem 1.2rem; border: 1px solid var(--ink); color: var(--ink); text-decoration: none; font-variant-caps: all-small-caps; letter-spacing: 0.08em; }
 .button:hover { background: var(--ink); color: var(--paper); }
 
-/* ---- projects */
+/* ---- cards (sections with layout: cards, e.g. the projects) */
 .projects { display: grid; margin-top: 1.25rem; border-top: 1px solid var(--line); }
 .project { display: flex; gap: 1.2rem; align-items: flex-start; padding: 1.25rem 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
 .project:hover h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
@@ -104,9 +104,9 @@ figure { margin: 1.75rem 0; }
 .prose blockquote { margin: 1.25rem 0; padding-left: 1rem; border-left: 2px solid var(--line); color: var(--muted); }
 .back { margin: 0 0 2rem; }
 .back a { text-decoration: none; color: var(--muted); }
-.project-detail .tags { margin-bottom: 1.75rem; }
+.entry .tags { margin-bottom: 1.75rem; }
 .meta { color: var(--muted); font-size: 0.85rem; margin-top: 3rem; }
-/* sections: a list of entries, like the project list but text only; dates sit on the right */
+/* sections: a list of entries, the plain layout; dates sit on the right */
 .entries { list-style: none; margin: 2rem 0 0; padding: 0; border-top: 1px solid var(--line); }
 .entries li { display: flex; gap: 1rem; align-items: baseline; justify-content: space-between; padding: 1.1rem 0; border-bottom: 1px solid var(--line); }
 .entries a { color: inherit; text-decoration: none; }

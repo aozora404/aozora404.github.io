@@ -2,7 +2,7 @@
 // The edge worker embeds the feed in the page (#boot); without it (home was down, or a
 // stale tab) the app fetches /api/site.json and shows the maintenance screen until home answers.
 
-import { BOTH_NAMES, LANGS, STRINGS, entryOf, navItems, parse, pathFor, refine, resolve, siteName, strings } from "./routes.js";
+import { BOTH_NAMES, LANGS, STRINGS, entryOf, featured, navItems, parse, pathFor, refine, resolve, siteName, strings } from "./routes.js";
 
 const RETRY_MS = 30_000;          // maintenance: try home again this often
 const REFRESH_MS = 5 * 60_000;    // refresh the feed in the background after this long
@@ -34,8 +34,7 @@ function currentLang() {
 function header(lang, route) {
   const nav = feed
     ? navItems(feed, lang).map((n) => {
-        const here = route && n.route.kind === route.kind && (n.route.kind === "projects" ? true : n.route.id === route.id)
-          || (route?.kind === "project" && n.route.kind === "projects")
+        const here = route && n.route.kind === route.kind && n.route.id === route.id
           || (route?.kind === "entry" && n.route.kind === "section" && route.id.split("/")[0] === n.route.id);
         return `<a href="${n.href}"${here ? ' aria-current="page"' : ""}>${esc(n.label)}</a>`;
       }).join("")
@@ -58,17 +57,26 @@ function footer(lang) {
   return `<footer class="site-footer">${extra}<p>© ${new Date().getFullYear()} ${esc(name)}</p></footer>`;
 }
 
-function projectCard(p, lang) {
-  const t = p[lang];
-  const tags = p.tags.map((x) => `<li>${esc(x)}</li>`).join("");
-  const img = p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : "";
-  return `<a class="project" href="${pathFor(lang, "project", p.id)}">
-    ${img}<div><h3>${esc(t.title)}</h3><p>${esc(t.summary)}</p><ul class="tags">${tags}</ul></div>
-  </a>`;
-}
+const tagList = (tags) => (tags.length ? `<ul class="tags">${tags.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
 
-function projectList(lang, limit = Infinity) {
-  return `<div class="projects">${feed.projects.slice(0, limit).map((p) => projectCard(p, lang)).join("")}</div>`;
+// a section's entries: cards (picture, summary, tags) or a plain list (summary, date)
+function entryList(sec, id, lang, limit = Infinity) {
+  const entries = sec.entries.slice(0, limit);
+  const href = (e) => pathFor(lang, "entry", `${id}/${e.id}`);
+  if (sec.layout === "cards") {
+    return `<div class="projects">${entries.map((e) => {
+      const t = e[lang];
+      const img = e.image ? `<img src="${esc(e.image)}" alt="" loading="lazy">` : "";
+      return `<a class="project" href="${href(e)}">${img}<div><h3>${esc(t.title)}</h3>
+        ${t.summary ? `<p>${esc(t.summary)}</p>` : ""}${tagList(e.tags)}</div></a>`;
+    }).join("")}</div>`;
+  }
+  return `<ul class="entries">${entries.map((e) => {
+    const t = e[lang];
+    const date = e.date ? `<time datetime="${esc(e.date)}">${esc(e.date)}</time>` : "";
+    return `<li><a href="${href(e)}"><h3>${esc(t.title)}</h3>
+      ${t.summary ? `<p>${esc(t.summary)}</p>` : ""}</a>${date}</li>`;
+  }).join("")}</ul>`;
 }
 
 const views = {
@@ -83,47 +91,23 @@ const views = {
         ? `<p class="affiliation"><span class="institution">${esc(institution)}</span>${units.map((u) => `<span>${esc(u)}</span>`).join("")}</p>`
         : "";
       const name = page.title.split(/\s+/).map((w) => `<span>${esc(w)}</span>`).join("");
+      const f = /^(no|false|off|hide|hidden|none)$/i.test(m.featured || "") ? null : featured(feed, route.lang);
+      const more = f ? pathFor(route.lang, "section", f.id) : "";
       return `<section class="card">${affiliation}
         <h1 class="name" lang="en">${name}</h1>
         ${m.kana ? `<p class="kana" lang="ja">${esc(m.kana)}</p>` : ""}
-        <div class="intro">${page.html}<p><a class="button" href="${pathFor(route.lang, "projects")}">${esc(s.seeProjects)}</a></p></div></section>
-        <h2>${esc(s.projects)}</h2>${projectList(route.lang, 3)}
-        ${feed.projects.length > 3 ? `<p><a href="${pathFor(route.lang, "projects")}">${esc(s.allProjects)} →</a></p>` : ""}`;
+        <div class="intro">${page.html}${f ? `<p><a class="button" href="${more}">${esc(s.seeProjects)}</a></p>` : ""}</div></section>
+        ${f && f.section.entries.length ? `<h2>${esc(f.section[route.lang].title)}</h2>${entryList(f.section, f.id, route.lang, 3)}
+        ${f.section.entries.length > 3 ? `<p><a href="${more}">${esc(s.allProjects)} →</a></p>` : ""}` : ""}`;
     }
     return `<article class="prose"><h1>${esc(page.title)}</h1>${page.html}</article>`;
-  },
-  projects(route) {
-    const s = strings(feed, route.lang);
-    return `<h1>${esc(s.projects)}</h1><p class="lead">${esc(s.projectsLead)}</p>${projectList(route.lang)}`;
-  },
-  project(route) {
-    const s = strings(feed, route.lang);
-    const p = feed.projects.find((x) => x.id === route.id);
-    const t = p[route.lang];
-    const links = p.links.length
-      ? `<h2>${esc(s.links)}</h2><ul>${p.links.map((l) => `<li><a href="${esc(l.url)}" rel="noopener">${esc(l.label[route.lang] ?? l.url)}</a></li>`).join("")}</ul>`
-      : "";
-    const img = p.image ? `<figure><img src="${esc(p.image)}" alt=""></figure>` : "";
-    return `<article class="prose project-detail">
-      <p class="back"><a href="${pathFor(route.lang, "projects")}">${esc(s.back)}</a></p>
-      <h1>${esc(t.title)}</h1>
-      <ul class="tags">${p.tags.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-      ${img}${t.html}${links}
-      <p class="meta">${esc(s.updated)} ${esc(p.updated)}</p>
-    </article>`;
   },
   section(route) {
     const sec = feed.sections[route.id];
     const t = sec[route.lang];
     const s = strings(feed, route.lang);
-    const items = sec.entries.map((e) => {
-      const et = e[route.lang];
-      const date = e.date ? `<time datetime="${esc(e.date)}">${esc(e.date)}</time>` : "";
-      return `<li><a href="${pathFor(route.lang, "entry", `${route.id}/${e.id}`)}"><h3>${esc(et.title)}</h3>
-        ${et.summary ? `<p>${esc(et.summary)}</p>` : ""}</a>${date}</li>`;
-    }).join("");
-    return `<article class="prose section"><h1>${esc(t.title)}</h1>${t.html}
-      ${items ? `<ul class="entries">${items}</ul>` : `<p class="meta">${esc(s.sectionEmpty)}</p>`}</article>`;
+    const list = sec.entries.length ? entryList(sec, route.id, route.lang) : `<p class="meta">${esc(s.sectionEmpty)}</p>`;
+    return `<article class="prose section${sec.layout === "cards" ? " cards" : ""}"><h1>${esc(t.title)}</h1>${t.html}${list}</article>`;
   },
   entry(route) {
     const { section, sectionData, entry } = entryOf(feed, route.id);
@@ -131,6 +115,7 @@ const views = {
     return `<article class="prose entry">
       <p class="back"><a href="${pathFor(route.lang, "section", section)}">← ${esc(sectionData[route.lang].title)}</a></p>
       <h1>${esc(t.title)}</h1>${entry.date ? `<p class="meta"><time datetime="${esc(entry.date)}">${esc(entry.date)}</time></p>` : ""}
+      ${tagList(entry.tags)}${entry.image ? `<figure><img src="${esc(entry.image)}" alt=""></figure>` : ""}
       ${t.html}</article>`;
   },
   notFound(lang) {

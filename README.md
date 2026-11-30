@@ -16,39 +16,39 @@ Cloudflare Worker (edge/worker.js) ── /assets/* ──► the app (public/as
         │  /api/site.json, /media/*: proxied
         ▼
 Tailscale Funnel :10000 ──► site-feed on home (feed/server.py, 127.0.0.1:8794)
-                                reads content/ (pages, sections, site text) and every projects/*/website/
+                                reads content/ (pages, sections, site text): nothing else
 ```
 
 ## Publishing something
-- **A project:** give it a `website/` folder:
-  ```
-  projects/<id>/website/
-    meta.json   {"order": 10, "tags": ["Python"], "image": "cover.png",
-                 "links": [{"label": {"en": "Source", "ja": "ソース"}, "url": "https://..."}]}
-    en.md       ---\ntitle: ...\nsummary: one line for lists and previews\n---\nBody in Markdown.
-    ja.md       the same in Japanese (required: a project missing a language is left out)
-    cover.png   images, used in the Markdown as ![alt](cover.png)
-  ```
-  It appears on the site within about a minute. Delete the folder and it disappears. Nothing
-  outside `website/` folders is ever served.
-Everything below is plain Markdown on home, read on every request: save a file and the site shows
+Everything is plain Markdown in `content/`, read on every request: save a file and the site shows
 it within about 30 seconds, no deploy. Every item needs both languages (`.en.md` and `.ja.md`).
+Nothing outside `content/` is ever served.
 
 - **A page:** `content/pages/<slug>.en.md` and `<slug>.ja.md`, front matter `title`, `description`.
-  `index` is the home page (also `kana`, `affiliation`). Page images go in `content/media/`.
+  `index` is the home page (also `kana`, `affiliation`, and `featured`: the section whose first three
+  entries it shows, default `projects`, `no` for none). Page images go in `content/media/`.
 - **A section** (a group of pages, e.g. ideas, notes, talks): a folder `content/<section>/` with
   ```
-  index.en.md / index.ja.md    title, description, nav; the body is the intro above the list
-  <slug>.en.md / <slug>.ja.md  an entry at /<section>/<slug>/: title, summary, optional
-                               date: 2026-11-30 (newest first, shown) and draft: yes (hidden)
+  index.en.md / index.ja.md    title, description, nav, layout (list or cards); the body is the
+                               intro above the entries
+  <slug>.en.md / <slug>.ja.md  an entry at /<section>/<slug>/: title, summary, and optionally
+                                 date: 2026-11-30   newest first, shown
+                                 order: 10          a fixed position, before the dated ones
+                                 tags: Python, games
+                                 image: cover.png   on its card, its page and its link preview
+                                 draft: yes         hidden
   *.png ...                    images for its entries: ![alt](photo.png)
   ```
   The section gets one menu entry and a page listing its entries.
-- **The menu builds itself:** the home page, Projects, every page and every section. `nav: 3` in
+- **A project** is an entry of the `projects` section (`layout: cards`): add
+  `content/projects/<id>.en.md` and `.ja.md` with title, summary, order, tags and, if you like, an
+  image beside them. Links go in the body as Markdown. Tags, order and image can sit in just the
+  English file; the first language that has one wins.
+- **The menu builds itself:** the home page, every page and every section. `nav: 3` in
   front matter sets the position, `nav: no` leaves an item out; items without a number follow the
-  numbered ones, A to Z. Projects is at 2 (`projects_nav` in the site file).
+  numbered ones, A to Z.
 - **The site's own text:** `content/site.en.md` and `site.ja.md`. Front matter: `name` (the site's
-  name) and every interface label ("Projects", "See my projects", the 404 text...); delete a line
+  name) and every interface label ("See my projects", the 404 text...); delete a line
   to get the built-in text back. The body, if any, appears in the footer. The maintenance screen
   keeps its built-in text: it only shows when home (and so this file) can't be reached.
 - Markdown is a small strict subset (headings, paragraphs, lists, quotes, code, links, images,
@@ -78,7 +78,8 @@ composition on every page: same size and place, scrolls with the page). Light an
   token would stop that repair. A rollback you do in the dashboard yourself will also alarm.
   It guards the tabletop's `play` Worker the same way (`--worker play`; lan-tabletop's
   `just play-deploy` / `just play-secret` go through it), with its own record of deployments.
-- Addresses: English at `/`, Japanese at `/ja/`; `/projects/`, `/projects/<id>/`, `/<page>/`.
+- Addresses: English at `/`, Japanese at `/ja/`; `/<page>/`, `/<section>/`, `/<section>/<slug>/`
+  (so a project is `/projects/<id>/`).
   Unknown addresses get a real 404; home down gives 503 + `Retry-After` (search engines wait).
 
 ## One-time setup (home)
